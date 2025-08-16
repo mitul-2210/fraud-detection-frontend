@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fraud Detection Demo</title>
+  <style>
+    :root {
+      /* Dark theme as default */
+      --panel: #0f172a;
+      --bg: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #1f2937;
+      --primary: #0284c7;
+      --success: #059669;
+      --danger: #b91c1c;
+      --ring: #334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--bg); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: #0b1220; }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between; padding: 1rem 2rem; background: #0b1220cc; backdrop-filter: blur(6px); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .brand { font-weight: 700; letter-spacing: .2px; }
+    .container { max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    h1 { font-size: 1.35rem; margin: 0 0 1rem; }
+    h2 { font-size: 1.05rem; margin: .25rem 0 .75rem; }
+    label { display: block; margin-top: .75rem; font-weight: 600; font-size: .92rem; }
+    input, button, textarea, select { width: 100%; padding: .7rem .8rem; margin-top: .35rem; border: 1px solid var(--border); border-radius: 8px; background: #0b1220; color: var(--bg); outline: none; }
+    input:focus, textarea:focus, select:focus { border-color: var(--ring); box-shadow: 0 0 0 3px rgba(51,65,85,.35); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border: none; cursor: pointer; font-weight: 600; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { filter: brightness(.95); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; }
+    .result { margin-top: 1rem; padding: .8rem; border-radius: 8px; font-weight: 600; }
+    .ok { background: #ecfeff; border: 1px solid #06b6d4; color: #0e7490; }
+    .warn { background: #fef2f2; border: 1px solid #ef4444; color: #991b1b; }
+    .muted { color: var(--muted); font-size: .92rem; }
+    .summary-row { display: flex; align-items: center; justify-content: space-between; padding: .3rem 0; }
+    .total { font-size: 1.1rem; font-weight: 700; }
+
+    /* (Dark is default; no toggle) */
+
+    /* Badges and progress */
+    .badge { display:inline-block; padding:.25rem .5rem; border-radius:999px; font-size:.85rem; font-weight:700; }
+    .badge-ok { background:#064e3b; color:#a7f3d0; border:1px solid #065f46; }
+    .badge-warn { background:#7f1d1d; color:#fecaca; border:1px solid #991b1b; }
+    .bar { height:10px; border-radius:6px; background:#111827; border:1px solid #1f2937; overflow:hidden; }
+    .bar > span { display:block; height:100%; width:0%; background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444); transition:width .4s ease; }
+    .muted-note { font-size:.82rem; color:#9ca3af; }
+
+    /* Table */
+    table { width:100%; border-collapse:collapse; margin-top:.75rem; }
+    th, td { text-align:left; padding:.5rem .4rem; border-bottom:1px solid var(--border); font-size:.9rem; }
+    th { color:var(--muted); font-weight:700; }
+
+    /* Button states */
+    .btn[disabled] { opacity:.7; cursor:not-allowed; }
+    .spinner { width:14px; height:14px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; display:inline-block; animation:spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg);} }
+  </style>
+</head>
+<body>
+  <div class="nav">
+    <div class="brand">Demo Store</div>
+    <div class="muted">Secure checkout demo</div>
+  </div>
+  <div class="container">
+  <div class="grid">
+  <div class="card">
+    <h1>Credit Card Payment – Fraud Check</h1>
+    <label>API Base URL</label>
+    <div class="row">
+      <input id="api" value="https://masackd5tp.ap-south-1.awsapprunner.com" readonly />
+      <div style="display:flex; gap:.5rem;">
+        <button id="gen" class="btn btn-success">Generate Test Card</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Cardholder Name</label>
+        <input id="name" placeholder="Jane Doe" />
+      </div>
+      <div>
+        <label>Amount (₹ / $)</label>
+        <input id="amount" type="number" min="0" step="0.01" placeholder="149.62" />
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Card Number</label>
+        <input id="number" placeholder="4111 1111 1111 1111" inputmode="numeric" autocomplete="cc-number" />
+        <div id="numberErr" class="muted" style="color:#ef4444"></div>
+      </div>
+      <div>
+        <label>Expiry (MM/YY)</label>
+        <input id="exp" placeholder="12/28" inputmode="numeric" autocomplete="cc-exp" />
+        <div id="expErr" class="muted" style="color:#ef4444"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>CVV</label>
+        <input id="cvv" placeholder="123" inputmode="numeric" maxlength="3" autocomplete="cc-csc" />
+        <div id="cvvErr" class="muted" style="color:#ef4444"></div>
+      </div>
+      <div>
+        <label>Demo Profile</label>
+        <select id="profile">
+          <option value="legit">Typical Legit</option>
+          <option value="custom">Custom (Advanced)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Merchant ID</label>
+        <input id="merchant" placeholder="mrc_123" />
+      </div>
+      <div>
+        <label>Country</label>
+        <select id="country">
+          <option>IN</option>
+          <option>US</option>
+          <option>GB</option>
+          <option>AE</option>
+          <option>SG</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Channel</label>
+        <select id="channel">
+          <option value="ecom">ecom</option>
+          <option value="pos">pos</option>
+        </select>
+      </div>
+      <div>
+        <label>Device (OS / Browser)</label>
+        <div class="row" style="grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+          <input id="os" placeholder="android / ios / windows" />
+          <input id="browser" placeholder="chrome / safari / edge" />
+        </div>
+      </div>
+    </div>
+
+    <details style="margin-top:0.75rem">
+      <summary class="muted">Advanced: raw features (Time, V1..V28, Amount)</summary>
+      <textarea id="features" rows="4">0.0,-1.36,-0.07,2.53,1.38,-0.34,0.46,0.24,0.10,0.36,0.09,-0.55,-0.62,-0.99,-0.31,1.47,-0.47,0.21,0.03,0.40,0.25,-0.02,0.28,-0.11,0.07,0.13,-0.19,0.13,0.22,149.62</textarea>
+    </details>
+
+    <div class="row" aria-live="polite">
+      <button id="pay" class="btn btn-primary">Pay Now</button>
+      <button id="fraudSample" class="btn btn-danger">Load Fraud Sample</button>
+    </div>
+    <div id="out" class="result muted"></div>
+    <div class="bar"><span id="probBar"></span></div>
+    <div class="muted-note">Fraud probability meter</div>
+
+    <h2 style="margin-top:1rem">Recent Decisions</h2>
+    <table id="history">
+      <thead><tr><th>Time</th><th>Amount</th><th>Decision</th><th>Probability</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Order Summary</h2>
+    <div class="summary-row"><span>Item</span><span>Demo product</span></div>
+    <div class="summary-row"><span>Subtotal</span><span id="sumSub">—</span></div>
+    <div class="summary-row"><span>Taxes</span><span id="sumTax">—</span></div>
+    <hr style="border:none;border-top:1px solid var(--border); margin:.6rem 0" />
+    <div class="summary-row total"><span>Total</span><span id="sumTotal">—</span></div>
+    <p class="muted" style="margin-top:.75rem">This is a demo. Do not enter real card information.</p>
+  </div>
+  </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const apiInput = $("api");
+    const featuresInput = $("features");
+    const amountInput = $("amount");
+    const profileSel = $("profile");
+    const countrySel = $("country");
+    const channelSel = $("channel");
+    const out = $("out");
+    const probBar = $("probBar");
+    const historyTable = $("history").querySelector('tbody');
+    let localFrauds = null; // Array of 30-length arrays
+    let submitting = false;
+
+    apiInput.value = apiInput.value || "https://masackd5tp.ap-south-1.awsapprunner.com";
+
+    function parseFeatures(text) {
+      const vals = text.split(/[,\s]+/).filter(Boolean).map(Number);
+      if (vals.length !== 30 || vals.some((v) => Number.isNaN(v))) {
+        throw new Error("Please provide exactly 30 numeric values: Time, V1..V28, Amount");
+      }
+      return vals;
+    }
+
+    // Templates from dataset/example (legit) and synthetic (fraud-like)
+    const legitTemplate = [0.0,-1.3598071336738,-0.0727811733098497,2.53634673796914,1.37815522427443,-0.338320769942518,0.462387777762292,0.239598554061257,0.0986979012610507,0.363786969611213,0.0907941719789316,-0.551599533260813,-0.617800855762348,-0.991389847235408,-0.311169353699879,1.46817697209427,-0.470400525259478,0.207971241929242,0.0257905801985591,0.403992960255733,0.251412098239705,-0.018306777944153,0.277837575558899,-0.110473910188767,0.0669280749146731,0.128539358273528,-0.189114843888824,0.133558376740387,0.217134702226017,149.62];
+    const fraudTemplate = [100000,-5.0,5.0,-4.5,4.0,-5.5,5.2,-4.8,4.7,-5.1,5.3,-4.9,4.6,-5.4,5.5,-5.2,5.1,-4.7,4.8,-5.0,5.0,-4.6,4.9,-5.3,5.2,-4.8,4.7,-5.1,5.4,2000.0];
+
+    // Simple hash -> float in [-scale, scale]
+    function hashToFloat(s, salt, scale=2.0){
+      const str = (salt + '::' + (s||''));
+      let h = 2166136261; // FNV-1a
+      for (let i=0;i<str.length;i++){
+        h ^= str.charCodeAt(i);
+        h = (h + ((h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24))) >>> 0;
+      }
+      const val = h / 0xFFFFFFFF;
+      return (val * 2.0 - 1.0) * scale;
+    }
+
+    function engineerFromRaw(){
+      const nowSec = Math.floor(Date.now()/1000);
+      const timeFeat = nowSec % 300000;
+
+      const num = digitsOnly($("number").value);
+      const brand = num.startsWith('4') ? 'visa' : (num.startsWith('5') ? 'mastercard' : 'other');
+      const bin = num.slice(0,6);
+      const last4 = num.slice(-4);
+      const merchant = $("merchant").value || 'm_demo';
+      const country = (countrySel.value || 'IN').toUpperCase();
+      const channel = (channelSel.value || 'ecom').toLowerCase();
+      const os = ($("os").value || '').toLowerCase();
+      const browser = ($("browser").value || '').toLowerCase();
+      const amt = parseFloat(amountInput.value || '0');
+
+      const v = new Array(28).fill(0);
+      const salts = ['brand','bin','last4','merchant','country','channel','os','browser','brand+merchant','country+merchant','bin+country','os+browser','brand+country','channel+merchant','bin+os','browser+merchant'];
+      const combos = [brand,bin,last4,merchant,country,channel,os,browser, `${brand}:${merchant}`, `${country}:${merchant}`, `${bin}:${country}`, `${os}:${browser}`, `${brand}:${country}`, `${channel}:${merchant}`, `${bin}:${os}`, `${browser}:${merchant}`];
+      for(let i=0;i<16;i++){ v[i] = hashToFloat(combos[i], salts[i]); }
+      v[16] = Math.log1p(Math.max(amt,0));
+      v[17] = ((amt % 1000) / 1000) * 2 - 1;
+      v[18] = hashToFloat(merchant, 'amt-bucket-' + Math.floor(amt/50));
+      v[19] = hashToFloat(country, 'amt-sign-' + (amt>500?'H':'L'));
+      v[20] = hashToFloat(channel, 'ch');
+      v[21] = hashToFloat(brand, 'br');
+      v[22] = hashToFloat(bin, 'bn');
+      v[23] = hashToFloat(last4, 'l4');
+      v[24] = hashToFloat(os, 'os');
+      v[25] = hashToFloat(browser, 'bw');
+      v[26] = hashToFloat(merchant, 'mx');
+      v[27] = hashToFloat(country, 'cx');
+      return [timeFeat, ...v, amt];
+    }
+
+    function detectEnvironment(){
+      // Browser/OS detection
+      const ua = (navigator.userAgent || "").toLowerCase();
+      let os = "";
+      if (ua.includes("android")) os = "android";
+      else if (/iphone|ipad|ipod/.test(ua)) os = "ios";
+      else if (ua.includes("windows nt")) os = "windows";
+      else if (ua.includes("mac os x")) os = "macos";
+      else if (ua.includes("linux")) os = "linux";
+
+      let browser = "";
+      if (ua.includes("edg")) browser = "edge";
+      else if (ua.includes("chrome")) browser = "chrome";
+      else if (ua.includes("safari")) browser = "safari";
+      else if (ua.includes("firefox")) browser = "firefox";
+
+      if (!$("os").value) $("os").value = os;
+      if (!$("browser").value) $("browser").value = browser;
+
+      // Country from locale (best-effort without external API)
+      const lang = (navigator.language || "en-US");
+      const cc = (lang.split('-')[1] || "").toUpperCase();
+      if (cc && ["IN","US","GB","AE","SG"].includes(cc)) {
+        $("country").value = cc;
+      }
+
+      // Geolocation (optional) to show we can detect location; does not change features
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            out.className = "result muted";
+            out.textContent = `Detected device: ${os||'unknown'} / ${browser||'unknown'} • Location: ${latitude.toFixed(3)}, ${longitude.toFixed(3)}`;
+          },
+          () => {},
+          { enableHighAccuracy: false, timeout: 3000 }
+        );
+      }
+    }
+
+    function buildFeatures() {
+      const amt = parseFloat(amountInput.value || "0");
+      if (profileSel.value === "custom") {
+        return parseFeatures(featuresInput.value.trim());
+      }
+      // Typical legit sample with current time and entered amount
+      const base = legitTemplate.slice();
+      base[0] = Math.round((Date.now()/1000) % 300000);
+      if (!Number.isNaN(amt) && amt > 0) base[base.length-1] = amt;
+      return base;
+    }
+
+    function normalizeFraudEntry(entry) {
+      // Return 30-length array [Time, V1..V28, Amount] or null
+      if (!entry) return null;
+      if (Array.isArray(entry)) {
+        if (entry.length >= 30) return entry.slice(0,30).map(Number);
+        return null;
+      }
+      if (typeof entry === 'object') {
+        const cols = ['Time', ...Array.from({length:28},(_,i)=>`V${i+1}`), 'Amount'];
+        if (!cols.every(c => c in entry)) return null;
+        return cols.map(c => Number(entry[c]));
+      }
+      return null;
+    }
+
+    function digitsOnly(s){ return (s||"").replace(/\D+/g, ""); }
+    function luhnCheck(numStr){
+      // Luhn algorithm for primary account number validity
+      let sum = 0, alt = false;
+      for (let i = numStr.length - 1; i >= 0; i--) {
+        let n = numStr.charCodeAt(i) - 48; // '0' => 48
+        if (n < 0 || n > 9) return false;
+        if (alt) { n *= 2; if (n > 9) n -= 9; }
+        sum += n; alt = !alt;
+      }
+      return (sum % 10) === 0;
+    }
+    function luhnCheckDigit(base15){
+      // Compute Luhn check digit for a 15-digit base
+      let sum = 0, alt = true; // next position from right is doubled
+      for (let i = base15.length - 1; i >= 0; i--) {
+        let n = base15.charCodeAt(i) - 48;
+        if (alt) { n *= 2; if (n > 9) n -= 9; }
+        sum += n; alt = !alt;
+      }
+      return (10 - (sum % 10)) % 10;
+    }
+    function formatCard(num){ return (num.match(/.{1,4}/g)||[]).join(' '); }
+    function validateCard() {
+      let ok = true;
+      // Card number: exactly 16 digits
+      const numRaw = $("number").value;
+      const num = digitsOnly(numRaw);
+      // Reformat number spacing
+      if (numRaw.replace(/\s+/g,'') !== num) {
+        $("number").value = (num.match(/.{1,4}/g)||[]).join(' ');
+      }
+      if (num.length !== 16) {
+        $("numberErr").textContent = "Card number must be exactly 16 digits";
+        ok = false;
+      } else {
+        // Luhn validity
+        if (!luhnCheck(num)) {
+          $("numberErr").textContent = "Invalid card number (Luhn check failed)";
+          ok = false;
+        } else {
+          $("numberErr").textContent = "";
+        }
+      }
+      // CVV: exactly 3 digits
+      const cvv = digitsOnly($("cvv").value);
+      if ($("cvv").value !== cvv) $("cvv").value = cvv;
+      if (!/^\d{3}$/.test(cvv)) {
+        $("cvvErr").textContent = "CVV must be exactly 3 digits";
+        ok = false;
+      } else {
+        $("cvvErr").textContent = "";
+      }
+      // Expiry: MM/YY and not in the past
+      const exp = $("exp").value.trim();
+      const m = exp.match(/^\s*(\d{2})\/(\d{2})\s*$/);
+      if (!m) {
+        $("expErr").textContent = "Expiry must be MM/YY";
+        ok = false;
+      } else {
+        const mm = parseInt(m[1], 10);
+        const yy = parseInt(m[2], 10);
+        const now = new Date();
+        const curYY = now.getFullYear() % 100; // 2-digit year
+        const curMM = now.getMonth() + 1; // 1..12
+        if (mm < 1 || mm > 12) {
+          $("expErr").textContent = "Invalid month";
+          ok = false;
+        } else if (yy < curYY || (yy === curYY && mm < curMM)) {
+          $("expErr").textContent = "Card expired";
+          ok = false;
+        } else {
+          $("expErr").textContent = "";
+        }
+      }
+      // Amount positive
+      const amt = parseFloat($("amount").value||'0');
+      if (!(amt > 0)) {
+        out.className = "result warn";
+        out.textContent = "Amount must be > 0";
+        ok = false;
+      }
+      return ok;
+    }
+
+    async function callPredict() {
+      try {
+        if (submitting) return; submitting = true;
+        const btn = $("pay"); const oldHTML = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span> Processing'; btn.disabled = true;
+        if (!validateCard()) {
+          out.className = "result warn";
+          out.textContent = "Fix highlighted card details.";
+          btn.innerHTML = oldHTML; btn.disabled = false; submitting = false; return;
+        }
+        out.className = "result muted";
+        out.textContent = "Processing payment...";
+        const features = buildFeatures();
+        const resp = await fetch(`${apiInput.value.replace(/\/$/, "")}/predict`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ features })
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        const data = await resp.json();
+        const { is_fraud, probability_fraud } = data;
+        const probPct = (probability_fraud * 100).toFixed(2) + "%";
+        out.className = "result " + (is_fraud ? "warn" : "ok");
+        const badge = is_fraud ? '<span class="badge badge-warn">BLOCKED</span>' : '<span class="badge badge-ok">APPROVED</span>';
+        out.innerHTML = `${badge} ${is_fraud ? 'Suspected fraud' : 'Payment approved'} (${probPct})`;
+        probBar.style.width = (probability_fraud*100).toFixed(1) + '%';
+        // History
+        const t = new Date();
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${t.toLocaleTimeString()}</td><td>${Number($("amount").value||0).toFixed(2)}</td><td>${is_fraud? 'BLOCKED':'APPROVED'}</td><td>${probPct}</td>`;
+        historyTable.prepend(tr);
+        while (historyTable.children.length > 6) historyTable.removeChild(historyTable.lastChild);
+        btn.innerHTML = oldHTML; btn.disabled = false; submitting = false;
+      } catch (e) {
+        out.className = "result warn";
+        out.textContent = String(e);
+        const btn = $("pay"); btn.innerHTML = 'Pay Now'; btn.disabled = false; submitting = false;
+      }
+    }
+
+    function loadFraudSample() {
+      if (Array.isArray(localFrauds) && localFrauds.length > 0) {
+        const vals = localFrauds[Math.floor(Math.random()*localFrauds.length)];
+        if (vals) {
+          featuresInput.value = vals.join(',');
+          profileSel.value = 'custom';
+          out.textContent = "Loaded local fraud sample.";
+          out.className = "result muted";
+          return;
+        }
+      }
+      // Fallback to server
+      fetch(`${apiInput.value.replace(/\/$/, "")}/sample_fraud`)
+        .then(r => r.json())
+        .then(j => {
+          const vals = j.features || [];
+          featuresInput.value = vals.join(",");
+          profileSel.value = 'custom';
+          out.textContent = "Loaded server fraud sample.";
+          out.className = "result muted";
+        })
+        .catch(() => {
+          out.textContent = "Failed to load fraud sample.";
+          out.className = "result warn";
+        });
+    }
+
+    $("pay").onclick = callPredict;
+    $("fraudSample").onclick = () => { loadFraudSample(); };
+
+    // Try to preload local fraud list from csvjson.json located next to this HTML
+    (async () => {
+      try {
+        const resp = await fetch('csvjson.json', {cache:'no-store'});
+        if (resp.ok) {
+          const data = await resp.json();
+          let arr = [];
+          if (Array.isArray(data)) {
+            for (const entry of data) {
+              const norm = normalizeFraudEntry(entry);
+              if (norm) arr.push(norm);
+            }
+          }
+          if (arr.length > 0) {
+            localFrauds = arr;
+            out.className = "result muted";
+            out.textContent = `Preloaded ${arr.length} fraud rows from csvjson.json`;
+          }
+        }
+      } catch {}
+    })();
+    $("gen").onclick = () => {
+      // Generate Visa or MasterCard test card
+      const isVisa = Math.random() < 0.5;
+      let prefix = isVisa ? '4' : String(51 + Math.floor(Math.random()*5));
+      // Ensure prefix length 1 for Visa, 2 for MC
+      let base = prefix;
+      const targetLen = 15; // without check digit
+      while (base.length < targetLen) base += Math.floor(Math.random()*10);
+      const cd = luhnCheckDigit(base);
+      const full = base + String(cd);
+      $("number").value = formatCard(full);
+      // Name, CVV, Expiry, Amount defaults
+      $("name").value = "Test User";
+      $("cvv").value = String(100 + Math.floor(Math.random()*900));
+      const now = new Date();
+      const mm = String(((now.getMonth()+1)%12)+1).padStart(2,'0');
+      const yy = String((now.getFullYear()+1) % 100).padStart(2,'0');
+      $("exp").value = `${mm}/${yy}`;
+      $("amount").value = (Math.random()*200 + 10).toFixed(2);
+      // Update order summary
+      const sub = parseFloat($("amount").value||'0');
+      const tax = +(sub * 0.05).toFixed(2);
+      const total = (sub + tax).toFixed(2);
+      $("sumSub").textContent = sub.toFixed(2);
+      $("sumTax").textContent = tax.toFixed(2);
+      $("sumTotal").textContent = total;
+      $("merchant").value = "mrc_demo" + Math.floor(Math.random()*100);
+      $("country").value = ["IN","US","GB","AE","SG"][Math.floor(Math.random()*5)];
+      $("channel").value = Math.random()<0.7 ? "ecom" : "pos";
+      $("os").value = ["android","ios","windows","macos"][Math.floor(Math.random()*4)];
+      $("browser").value = ["chrome","safari","edge","firefox"][Math.floor(Math.random()*4)];
+      profileSel.value = "raw";
+      out.className = "result muted";
+      out.textContent = "Generated a valid test card.";
+    };
+
+    $("genFraud").onclick = () => {
+      // Generate a clearly suspicious scenario
+      profileSel.value = "fraud"; // use the fraud feature template (more extreme values)
+      $("name").value = "Suspicious User";
+      // Random but valid Luhn number
+      const prefix = '4'; let base = prefix; while(base.length<15) base += Math.floor(Math.random()*10); const cd = luhnCheckDigit(base);
+      $("number").value = formatCard(base + String(cd));
+      $("cvv").value = String(100 + Math.floor(Math.random()*900));
+      // Expiry still valid
+      const now = new Date(); const mm = String(((now.getMonth()+1)%12)+1).padStart(2,'0'); const yy = String((now.getFullYear()+1)%100).padStart(2,'0');
+      $("exp").value = `${mm}/${yy}`;
+      // Large amount to push model probability higher
+      $("amount").value = (Math.random()*5000 + 3000).toFixed(2);
+      // Update summary
+      const sub2 = parseFloat($("amount").value||'0');
+      const tax2 = +(sub2 * 0.05).toFixed(2); const total2 = (sub2 + tax2).toFixed(2);
+      $("sumSub").textContent = sub2.toFixed(2); $("sumTax").textContent = tax2.toFixed(2); $("sumTotal").textContent = total2;
+      // Odd device/channel pattern
+      $("merchant").value = "mrc_highrisk" + Math.floor(Math.random()*100);
+      $("country").value = ["RU","NG","BR","CN","VN"][Math.floor(Math.random()*5)] || "RU";
+      $("channel").value = "ecom";
+      $("os").value = "unknown"; $("browser").value = "unknown";
+      out.className = "result warn";
+      out.textContent = "Generated a clearly suspicious transaction.";
+    };
+
+    // Defaults
+    profileSel.value = "legit";
+    detectEnvironment();
+
+    // Keep order summary updated when user edits amount
+    $("amount").addEventListener('input', () => {
+      const sub = parseFloat($("amount").value||'0');
+      const tax = +(sub * 0.05).toFixed(2);
+      const total = (sub + tax).toFixed(2);
+      $("sumSub").textContent = sub ? sub.toFixed(2) : '—';
+      $("sumTax").textContent = sub ? tax.toFixed(2) : '—';
+      $("sumTotal").textContent = sub ? total : '—';
+    });
+  </script>
+</body>
+</html>
+
+
